@@ -1,13 +1,10 @@
 -- Purpose: Least-privilege DB roles (splitbill_ro, splitbill_rw) | Caller: Manual DBA run | Deps: V1 schema | Public API: Roles/grants | Side Effects: Creates roles & revokes PUBLIC CREATE
---
--- NOTE: Replace placeholder passwords before running in any non-local environment.
 
 BEGIN;
 
--- Harden default PUBLIC schema privileges
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
--- 1. Read-only / Legacy reporting role (SELECT only, zero write capability)
+-- Read-only / legacy reporting role (SELECT only)
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'splitbill_ro') THEN
@@ -25,10 +22,11 @@ GRANT SELECT ON
     expense_splits,
     payments,
     idempotency_records,
-    transaction_callbacks
+    transaction_callbacks,
+    audit_logs
 TO splitbill_ro;
 
--- 2. Transactional application role (append-only on financial ledger tables: NO UPDATE/DELETE on expenses, expense_splits, payments)
+-- Transactional writer role (append-only on financial & audit tables)
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'splitbill_rw') THEN
@@ -39,7 +37,6 @@ END $$;
 GRANT CONNECT ON DATABASE splitbill TO splitbill_rw;
 GRANT USAGE ON SCHEMA public TO splitbill_rw;
 
--- Immutable / append-only financial tables: SELECT + INSERT only (enforces audit integrity at DB level)
 GRANT SELECT, INSERT ON
     users,
     bill_groups,
@@ -47,10 +44,11 @@ GRANT SELECT, INSERT ON
     expenses,
     expense_splits,
     payments,
-    idempotency_records
+    idempotency_records,
+    audit_logs
 TO splitbill_rw;
 
--- Outbox table requires UPDATE solely to transition delivery status (PENDING -> DELIVERED / FAILED)
+-- UPDATE granted only on outbox status transitions
 GRANT SELECT, INSERT, UPDATE ON
     transaction_callbacks
 TO splitbill_rw;

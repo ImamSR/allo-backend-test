@@ -1,4 +1,4 @@
--- Purpose: Initial Postgres DDL (8 tables + indexes) | Caller: Manual DBA run | Deps: Postgres 15+ | Public API: Core schema | Side Effects: Creates tables/indexes
+-- Purpose: Initial Postgres DDL (9 tables + indexes) | Caller: Manual DBA run | Deps: Postgres 15+ | Public API: Core schema & audit_logs | Side Effects: Creates tables/indexes
 
 BEGIN;
 
@@ -14,9 +14,11 @@ CREATE TABLE IF NOT EXISTS bill_groups (
     id                  UUID                     PRIMARY KEY,
     owner_id            UUID                     NOT NULL REFERENCES users (id),
     name                VARCHAR(120)             NOT NULL,
+    currency            CHAR(3)                  NOT NULL DEFAULT 'IDR',
     callback_url        VARCHAR(512),
     callback_secret_ref VARCHAR(128),
-    created_at          TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at          TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_bill_groups_currency CHECK (currency = UPPER(currency))
 );
 CREATE INDEX IF NOT EXISTS idx_bill_groups_owner
     ON bill_groups (owner_id, id);
@@ -34,12 +36,16 @@ CREATE TABLE IF NOT EXISTS expenses (
     group_id               UUID                     NOT NULL REFERENCES bill_groups (id),
     paid_by_participant_id UUID                     NOT NULL REFERENCES participants (id),
     recorded_by_user_id    UUID                     NOT NULL REFERENCES users (id),
+    request_id             VARCHAR(64)              NOT NULL,
     description            VARCHAR(255)             NOT NULL,
     amount                 NUMERIC(19, 2)           NOT NULL,
     split_type             VARCHAR(16)              NOT NULL,
+    status                 VARCHAR(16)              NOT NULL DEFAULT 'COMPLETED',
+    completed_at           TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     created_at             TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_expenses_amount_positive CHECK (amount > 0),
-    CONSTRAINT chk_expenses_split_type CHECK (split_type IN ('EQUAL', 'EXACT', 'PERCENTAGE'))
+    CONSTRAINT chk_expenses_split_type CHECK (split_type IN ('EQUAL', 'EXACT', 'PERCENTAGE')),
+    CONSTRAINT chk_expenses_status CHECK (status IN ('COMPLETED'))
 );
 CREATE INDEX IF NOT EXISTS idx_expenses_group_created
     ON expenses (group_id, created_at DESC);
@@ -64,11 +70,15 @@ CREATE TABLE IF NOT EXISTS payments (
     from_participant_id UUID                     NOT NULL REFERENCES participants (id),
     to_participant_id   UUID                     NOT NULL REFERENCES participants (id),
     recorded_by_user_id UUID                     NOT NULL REFERENCES users (id),
+    request_id          VARCHAR(64)              NOT NULL,
     amount              NUMERIC(19, 2)           NOT NULL,
     note                VARCHAR(255),
+    status              VARCHAR(16)              NOT NULL DEFAULT 'COMPLETED',
+    completed_at        TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     created_at          TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_payments_amount_positive CHECK (amount > 0),
-    CONSTRAINT chk_payments_distinct_parties CHECK (from_participant_id <> to_participant_id)
+    CONSTRAINT chk_payments_distinct_parties CHECK (from_participant_id <> to_participant_id),
+    CONSTRAINT chk_payments_status CHECK (status IN ('COMPLETED'))
 );
 CREATE INDEX IF NOT EXISTS idx_payments_group_created
     ON payments (group_id, created_at DESC);
@@ -104,5 +114,23 @@ CREATE TABLE IF NOT EXISTS transaction_callbacks (
 );
 CREATE INDEX IF NOT EXISTS idx_callbacks_status_retry
     ON transaction_callbacks (status, next_retry_at);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id            UUID                     PRIMARY KEY,
+    request_id    VARCHAR(64)              NOT NULL,
+    actor_user_id UUID                     REFERENCES users (id),
+    group_id      UUID                     REFERENCES bill_groups (id),
+    action        VARCHAR(64)              NOT NULL,
+    resource_type VARCHAR(32)              NOT NULL,
+    resource_id   UUID,
+    outcome       VARCHAR(16)              NOT NULL,
+    details       TEXT,
+    created_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_audit_outcome CHECK (outcome IN ('SUCCESS', 'DENIED', 'FAILED'))
+);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_group_created
+    ON audit_logs (group_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_request
+    ON audit_logs (request_id);
 
 COMMIT;
