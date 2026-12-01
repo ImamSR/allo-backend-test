@@ -1,0 +1,51 @@
+# Purpose: App config (:4110, Postgres, Vault, JWT) | Caller: Spring Boot | Deps: Postgres, Vault | Public API: server/spring/app props | Side Effects: Connects to DB (ddl validate only)
+
+server:
+  port: ${SERVER_PORT:4110}
+  error:
+    include-stacktrace: never
+    include-message: never
+
+spring:
+  application:
+    name: split-bill-api
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:9999/splitbill}
+    username: ${SPRING_DATASOURCE_USERNAME:splitbill_rw}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  sql:
+    init:
+      mode: never
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+    deserialization:
+      fail-on-unknown-properties: true
+      use-big-decimal-for-floats: true
+
+app:
+  github-username: ${APP_GITHUB_USERNAME:imamsr}
+  jwt:
+    # shortcut: if unset, app generates an ephemeral 256-bit key on boot; set APP_JWT_SECRET or Vault in production
+    secret: ${APP_JWT_SECRET:}
+    expiration-seconds: ${APP_JWT_EXPIRATION_SECONDS:3600}
+  vault:
+    enabled: ${APP_VAULT_ENABLED:false}
+    uri: ${APP_VAULT_URI:http://localhost:8200}
+    token: ${APP_VAULT_TOKEN:}
+    kv-mount: ${APP_VAULT_KV_MOUNT:secret}
+  callback:
+    allow-http-dev: ${APP_CALLBACK_ALLOW_HTTP_DEV:false}
+    connect-timeout-ms: 3000
+    read-timeout-ms: 5000
+    max-attempts: 3
+    retry-poll-ms: 15000

@@ -1,0 +1,30 @@
+# Purpose: Local PostgreSQL Compose on host :9999 | Caller: docker compose | Deps: postgres:17-alpine | Public API: db:5432 (:9999 host) | Side Effects: Creates splitbill_pgdata volume and splitbill-net network
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: splitbill-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-splitbill}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "9999:5432"
+    volumes:
+      - splitbill_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-splitbill}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - splitbill-net
+
+volumes:
+  splitbill_pgdata:
+
+networks:
+  splitbill-net:
+    name: splitbill-net
+    driver: bridge

@@ -1,4 +1,11 @@
+# Purpose: Git ignore rules | Caller: Git | Deps: None | Public API: Ignore patterns | Side Effects: Excludes build/env files
+
 target/
+!.mvn/wrapper/maven-wrapper.jar
 .idea/
-.claude/
-scripts/
+*.iml
+.vscode/
+.env
+.env.*
+*.log
+.DS_Store
