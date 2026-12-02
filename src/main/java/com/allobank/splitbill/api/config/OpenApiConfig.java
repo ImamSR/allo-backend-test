@@ -17,7 +17,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("Allo Bank Split Bill API")
                         .version("v1")
-                        .description("Split Bill REST API with DDD, BigDecimal ledger, idempotency, BOLA JWT auth, and Vault callbacks"))
+                        .description("Split Bill REST API, BigDecimal ledger, idempotency, BOLA JWT auth, and Vault callbacks"))
                 .components(new Components().addSecuritySchemes("BearerAuth",
                         new SecurityScheme()
                                 .type(SecurityScheme.Type.HTTP)
