@@ -1,0 +1,29 @@
+# Purpose: App service Compose wired to db and vaultservice | Caller: docker compose | Deps: Dockerfile, splitbill-net | Public API: splitbill-service:4110 | Side Effects: Builds and runs Split Bill API container
+
+services:
+  splitbill-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: splitbill-service
+    restart: unless-stopped
+    ports:
+      - "4110:4110"
+    environment:
+      SERVER_PORT: 4110
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://db:5432/splitbill}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-splitbill_rw}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-change_me_writer_pass}
+      APP_GITHUB_USERNAME: ${APP_GITHUB_USERNAME:-imamsr}
+      # shortcut: dev JWT secret fallback; inject strong secret via env/Vault in production
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-dev-splitbill-jwt-secret-key-min-32-bytes!}
+      APP_VAULT_ENABLED: ${APP_VAULT_ENABLED:-true}
+      APP_VAULT_URI: ${APP_VAULT_URI:-http://vaultservice:8200}
+      APP_VAULT_TOKEN: ${VAULT_DEV_ROOT_TOKEN_ID:-dev-splitbill-vault-token}
+      APP_CALLBACK_ALLOW_HTTP_DEV: ${APP_CALLBACK_ALLOW_HTTP_DEV:-false}
+    networks:
+      - splitbill-net
+
+networks:
+  splitbill-net:
+    external: true

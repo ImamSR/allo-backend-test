@@ -1,116 +1,133 @@
-# Allo Bank Backend Developer Take-Home Test
+<!-- Purpose: Submission README with setup, curl examples, personalization, and design trade-off | Caller: Reviewers & developers | Deps: Docker Compose, PostgreSQL, Vault, Maven | Public API: Runbook & API docs | Side Effects: None. -->
+# Allo Bank Split Bill REST API
 
-Welcome, and thank you for your interest in joining Allo Bank Engineering!
-
-This challenge is intentionally open-ended. There is no skeleton, no guided steps, and no single correct answer. We want to see how you think, how you structure a solution, and what you consider important in production-grade code.
-
----
-
-## The Challenge: Split Bill API
-
-Build a **Spring Boot REST API** that helps a group of people manage shared expenses and calculate who owes whom at the end.
-
-Think of a real scenario: a group trip, a team lunch, a shared apartment. People take turns paying for things, and at the end someone needs to figure out the fairest way to settle up.
-
-**Your API should, at minimum, support:**
-
-1. Creating a bill group with a name and a list of participants
-2. Adding expenses to a group — who paid, how much, and who it was for
-3. Retrieving a settlement summary — a clear breakdown of who owes whom and how much
-
-Everything else is up to you.
-
----
-
-## Technical Requirements
-
-These are non-negotiable:
-
-- **Java 17+**, **Spring Boot**, **Maven**
-- **`BigDecimal`** for all monetary values — no `float` or `double`
-- **A `Dockerfile`** using a multi-stage build (see `Dockerfile.template` in this repo)
-- At least **one unit test** covering your settlement calculation logic
-- A **`README.md`** in your submission with:
-  - How to build and run your project
-  - Example `curl` commands for each endpoint
-  - Your **GitHub username** and your calculated **service charge** value (see Personalization section below)
-  - Answer to the submission question (see below)
+Production-grade **Split Bill REST API** built with **Java 21 (21.0.13+)**, **Spring Boot 3.4**, **Maven**, **PostgreSQL**, and **HashiCorp Vault** using a pragmatic **Domain-Driven Design (DDD)** architecture.
 
 ---
 
 ## Personalization
 
-Every settlement response must include two additional fields: `service_charge_pct` and `service_charge_amount`.
-
-The `service_charge_pct` is unique to you and is calculated as follows:
-
-1. Take your GitHub username in **lowercase**
-2. Sum the Unicode (ASCII) values of all characters
-3. `service_charge_pct = (sum % 10)` — this gives a value between 0 and 9 (representing a percentage)
-
-**Example:** GitHub username `johndoe47`
-- Unicode sum: `106+111+104+110+100+111+101+52+55` = `850`
-- `service_charge_pct = 850 % 10` = **0** (0%)
-
-The `service_charge_amount` is this percentage applied to the total group expenses.
-
-Include both fields in your settlement response. This value must be computed in code — do not hardcode it.
+- **GitHub Username**: `imamsr`
+- **Calculated `service_charge_pct`**: **9%** (computed dynamically in code from lowercase ASCII sum: `105+109+97+109+115+114 = 649`, `649 % 10 = 9`)
+- **`service_charge_amount`**: `9%` applied to total group expenses (`BigDecimal`, scale 2, `HALF_UP`), returned in every settlement response.
 
 ---
 
-## Show Your Skills
+## Key Engineering Highlights
 
-The minimum requirements get you through the door. What you build beyond that is how you stand out.
+- **Pragmatic DDD**: Pure Java `domain/` (zero Spring/JPA imports), use-case driven `application/`, adapter-based `infrastructure/`, and validated metadata `api/`.
+- **Monetary Precision**: Strict `BigDecimal` (`NUMERIC(19, 2)`, `HALF_UP`), deterministic cent-remainder distribution on `EQUAL` and `PERCENTAGE` splits, ISO-4217 `{"value", "currency"}` payloads, and `use-big-decimal-for-floats: true`.
+- **Financial & OWASP Controls**:
+  - **Auth + BOLA (API1)**: BCrypt-12 password hashing + stateless HS256 JWT; every group/transaction endpoint enforces `group.owner_id == auth.user_id`.
+  - **Idempotency**: Required `Idempotency-Key` header on mutating financial `POST` endpoints, scoped per user `(user_id, idempotency_key, endpoint)` with SHA-256 payload-hash conflict detection (`422`) and concurrency guard (`409`).
+  - **Vault-Backed Signed Callbacks (API7 SSRF-Safe)**: Optional webhook URL per group; HMAC-SHA256 signing secrets are stored exclusively in **HashiCorp Vault KV v2** (never in PostgreSQL). Callbacks enqueue atomically via the transactional outbox (`transaction_callbacks`), validate DNS against private/loopback IPs, disable HTTP redirects, and retry with exponential backoff.
+  - **Least-Privilege DB Roles**: Manual migrations separate `splitbill_rw` (append-only `SELECT, INSERT` on financial & audit tables; `UPDATE` restricted to `transaction_callbacks`) from `splitbill_ro` (read-only/legacy reporting).
+  - **Audit Trail & Metadata Envelope**: Uniform `{ "meta": { "code", "message", "request_id", "timestamp" }, "data": ... }` contract across all endpoints + append-only `audit_logs`.
 
-Some directions to explore — pick what interests you, or invent your own:
+---
 
-- **Multiple split strategies** — equal split, split by percentage, split by exact amount per person
-- **Settlement optimization** — minimize the total number of transactions needed to settle all debts
-- **Payment recording** — mark a debt as paid and update outstanding balances
-- **Expense categories** — tag expenses (food, transport, accommodation) and show per-category summaries
-- **Audit trail** — track when expenses and payments were added
+## Build & Run
 
-There is no bonus point checklist. We are looking at the quality of what you choose to build, not the quantity.
+### 1. Run Unit Tests
+```bash
+./mvnw test
+```
+
+### 2. Start PostgreSQL (`:9999`) & Run Migrations Manually
+```bash
+docker compose -f docker-compose.db.yml up -d
+
+# Apply schema & least-privilege roles (splitbill_rw, splitbill_ro)
+docker exec -i splitbill-db psql -U postgres -d splitbill < db/migration/V1__init_schema.sql
+docker exec -i splitbill-db psql -U postgres -d splitbill < db/migration/V2__db_roles_and_privileges.sql
+```
+
+### 3. Start HashiCorp Vault (`:8200`)
+```bash
+docker compose -f docker-compose.vault.yml up -d
+```
+
+### 4. Build & Start Split Bill Service (`:4110`)
+```bash
+docker compose -f docker-compose.service.yml up -d --build
+```
+*(Or build standalone with `docker build -t split-bill-api .` and pass `SPRING_DATASOURCE_*` / `APP_VAULT_*` env vars on port `4110`.)*
+
+---
+
+## Example `curl` Commands
+
+### 1. Register Account
+```bash
+curl -s -X POST http://localhost:4110/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"username":"imamsr","password":"SecurePassword123"}' | jq
+```
+
+### 2. Login & Capture JWT
+```bash
+TOKEN=$(curl -s -X POST http://localhost:4110/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"imamsr","password":"SecurePassword123"}' | jq -r '.data.access_token')
+```
+
+### 3. Create Bill Group (Idempotent)
+```bash
+curl -s -X POST http://localhost:4110/api/v1/groups \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: grp-create-0001" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Bali Trip",
+    "currency": "IDR",
+    "participants": ["Alice", "Bob", "Charlie"]
+  }' | jq
+```
+
+### 4. Add Expense (`EQUAL`, `EXACT`, or `PERCENTAGE`)
+```bash
+curl -s -X POST http://localhost:4110/api/v1/groups/<GROUP_ID>/expenses \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: exp-add-0001" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "paid_by_participant_id": "<ALICE_ID>",
+    "description": "Villa Booking",
+    "amount": 300000.00,
+    "split_type": "EQUAL"
+  }' | jq
+```
+
+### 5. Retrieve Settlement Summary (with `service_charge_pct` & `service_charge_amount`)
+```bash
+curl -s http://localhost:4110/api/v1/groups/<GROUP_ID>/settlement \
+  -H "Authorization: Bearer $TOKEN" | jq
+```
+
+### 6. Record Settlement Payment (Idempotent)
+```bash
+curl -s -X POST http://localhost:4110/api/v1/groups/<GROUP_ID>/payments \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: pay-settle-0001" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "from_participant_id": "<BOB_ID>",
+    "to_participant_id": "<ALICE_ID>",
+    "amount": 100000.00,
+    "note": "Bank transfer"
+  }' | jq
+```
+
+### 7. Retrieve Immutable Audit Ledger
+```bash
+curl -s http://localhost:4110/api/v1/groups/<GROUP_ID>/ledger \
+  -H "Authorization: Bearer $TOKEN" | jq
+```
 
 ---
 
 ## Submission Question
 
-In your `README.md`, answer the following in a short paragraph (3–5 sentences):
-
 > **"What was the hardest design decision you made while building this, and what trade-off did you accept?"**
 
-There is no wrong answer. We ask this because it tells us more about how you think than the code itself.
-
----
-
-## Submission Process
-
-1. **Create a private GitHub repository** for your solution
-2. **Add `allobankdev` as a collaborator** (Settings → Collaborators → Add people)
-3. **Include a `Dockerfile`** in the root of your project (see `Dockerfile.template`)
-4. **Submit via the form:** [Click Here](https://forms.gle/kFrPQZ3hf9aQ1CfB9)
-
-   The form will ask for:
-   - Your full name and contact details
-   - Your private GitHub repository URL
-   - Your GitHub username (for personalization verification)
-
-> Do not open a Pull Request to this repository. Submissions are private.
-
----
-
-## What We Look For
-
-| Area | What it signals |
-|---|---|
-| Data modeling | How you think about domain entities and relationships |
-| API design | Clarity, consistency, and REST conventions |
-| Monetary handling | Awareness of precision issues in financial systems |
-| Code structure | Separation of concerns, readability, maintainability |
-| Testing | What you consider worth testing and why |
-| Submission answer | Genuine engagement with the problem |
-
-We review every submission before the interview. The interview will include questions directly about your code — be ready to walk through it and extend it live.
-
-Good luck!
+The hardest design decision was enforcing real financial-grade invariants — append-only PostgreSQL ledger tables with least-privilege DB roles, per-user idempotency, BOLA ownership authorization, and Vault-backed transactional outbox callbacks — while keeping the codebase compact enough to read and extend live in an interview. We chose to keep the core domain pure Java (`BigDecimal` value objects, deterministic cent-remainder distribution, and greedy debt minimization) and to store zero secrets in PostgreSQL by delegating callback HMAC keys to HashiCorp Vault KV v2. The main trade-off accepted was requiring a live PostgreSQL instance (via `docker-compose.db.yml` and manual SQL migrations) instead of an embedded H2 fallback, which adds one setup step for local runs in exchange for guaranteeing real PostgreSQL constraints, `NUMERIC(19, 2)` behavior, and DBA-controlled least-privilege roles.
