@@ -35,14 +35,16 @@ spring:
 app:
   github-username: ${APP_GITHUB_USERNAME:imamsr}
   jwt:
-    # shortcut: if unset, app generates an ephemeral 256-bit key on boot; set APP_JWT_SECRET or Vault in production
+    # shortcut: if Vault & APP_JWT_SECRET are unset, generates ephemeral 256-bit key on boot
+    vault-path: ${APP_JWT_VAULT_PATH:splitbill_kv_value}
+    vault-key: ${APP_JWT_VAULT_KEY:JWT_APP_SECRET}
     secret: ${APP_JWT_SECRET:}
     expiration-seconds: ${APP_JWT_EXPIRATION_SECONDS:3600}
   vault:
     enabled: ${APP_VAULT_ENABLED:false}
     uri: ${APP_VAULT_URI:http://localhost:8200}
     token: ${APP_VAULT_TOKEN:}
-    kv-mount: ${APP_VAULT_KV_MOUNT:secret}
+    kv-mount: ${APP_VAULT_KV_MOUNT:splitbill_kv}
   callback:
     allow-http-dev: ${APP_CALLBACK_ALLOW_HTTP_DEV:false}
     connect-timeout-ms: 3000

@@ -28,6 +28,7 @@ import com.allobank.splitbill.domain.model.SettlementSummary;
 import com.allobank.splitbill.infrastructure.idempotency.IdempotencyService;
 import com.allobank.splitbill.infrastructure.security.AuthenticatedUser;
 import com.allobank.splitbill.infrastructure.security.RequestContextFilter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -43,6 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/groups")
+@SecurityRequirement(name = "BearerAuth")
 public class BillGroupController {
 
     private final CreateBillGroupUseCase createGroupUseCase;

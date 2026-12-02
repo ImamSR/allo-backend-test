@@ -7,6 +7,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "idempotency_records")
@@ -24,6 +26,7 @@ public class IdempotencyRecordEntity {
     @Column(nullable = false, length = 128)
     private String endpoint;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "request_hash", nullable = false, length = 64, columnDefinition = "char(64)")
     private String requestHash;
 

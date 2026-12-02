@@ -20,7 +20,7 @@ public class HashiCorpVaultSecretStore implements CallbackSecretStore {
     public HashiCorpVaultSecretStore(
             @Value("${app.vault.uri}") String vaultUri,
             @Value("${app.vault.token}") String vaultToken,
-            @Value("${app.vault.kv-mount:secret}") String kvMount
+            @Value("${app.vault.kv-mount:splitbill_kv}") String kvMount
     ) {
         if (vaultToken == null || vaultToken.isBlank()) {
             throw new IllegalStateException("APP_VAULT_TOKEN must be set when APP_VAULT_ENABLED=true");
@@ -42,11 +42,16 @@ public class HashiCorpVaultSecretStore implements CallbackSecretStore {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public Optional<String> resolve(String secretRef) {
+        return resolveField(secretRef, "secret");
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Optional<String> resolveField(String path, String field) {
         try {
             Map<String, Object> body = restClient.get()
-                    .uri("/v1/{mount}/data/{path}", kvMount, secretRef)
+                    .uri("/v1/{mount}/data/{path}", kvMount, path)
                     .retrieve()
                     .body(Map.class);
             if (body == null) {
@@ -60,7 +65,7 @@ public class HashiCorpVaultSecretStore implements CallbackSecretStore {
             if (innerData == null) {
                 return Optional.empty();
             }
-            Object value = innerData.get("secret");
+            Object value = innerData.get(field);
             return value == null ? Optional.empty() : Optional.of(value.toString());
         } catch (HttpClientErrorException.NotFound ex) {
             return Optional.empty();

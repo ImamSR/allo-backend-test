@@ -3,6 +3,7 @@
 services:
   vaultservice:
     image: hashicorp/vault:1.18
+    platform: linux/amd64
     container_name: splitbill-vault
     restart: unless-stopped
     cap_add:
