@@ -1,6 +1,8 @@
-/** Purpose: OpenAPI 3 & Swagger UI Bearer JWT config | Caller: Springdoc | Deps: io.swagger.v3.oas | Public API: splitBillOpenApi() | Side Effects: Exposes /swagger-ui.html and /v3/api-docs. */
+/** Purpose: OpenAPI 3 & Swagger UI Bearer JWT + SNAKE_CASE schema config | Caller: Springdoc | Deps: io.swagger.v3.oas, ObjectMapper | Public API: splitBillOpenApi, modelResolver | Side Effects: Exposes /swagger-ui.html with snake_case schemas. */
 package com.allobank.splitbill.api.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.swagger.v3.core.jackson.ModelResolver;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -17,11 +19,16 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("Allo Bank Split Bill API")
                         .version("v1")
-                        .description("Split Bill REST API, BigDecimal ledger, idempotency, BOLA JWT auth, and Vault callbacks"))
+                        .description("Split Bill REST API with DDD, BigDecimal ledger, idempotency, BOLA JWT auth, and Vault callbacks"))
                 .components(new Components().addSecuritySchemes("BearerAuth",
                         new SecurityScheme()
                                 .type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer")
                                 .bearerFormat("JWT")));
+    }
+
+    @Bean
+    public ModelResolver modelResolver(ObjectMapper objectMapper) {
+        return new ModelResolver(objectMapper);
     }
 }
